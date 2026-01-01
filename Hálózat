@@ -1,0 +1,100 @@
+import ipaddress
+import tkinter as tk
+from tkinter import messagebox, scrolledtext
+import math
+
+
+def hosts_to_prefix(hosts):
+    """A szükséges prefix kiszámítása a hostok számából."""
+    if hosts < 1:
+        raise ValueError("A hosztok száma legalább 1 kell legyen!")
+    # +2 mert network és broadcast cím nem használható hostként
+    prefix = 32 - math.ceil(math.log2(hosts + 2))
+    return prefix
+
+
+def split_subnet_by_hosts(network, host_count):
+    """A hálózatot felbontja kisebb alhálózatokra, a host szám alapján."""
+    net = ipaddress.ip_network(network, strict=False)
+    new_prefix = hosts_to_prefix(host_count)
+
+    if new_prefix <= net.prefixlen:
+        raise ValueError("A megadott host szám túl nagy ehhez a hálózathoz!")
+
+    return list(net.subnets(new_prefix=new_prefix))
+
+
+def show_subnets():
+    """Elvégzi a felbontást és kiírja az eredményeket a GUI-ba."""
+    input_net = entry_network.get().strip()
+    input_hosts = entry_hosts.get().strip()
+
+    if not input_net or not input_hosts:
+        messagebox.showerror("Hiba", "Minden mezőt ki kell tölteni!")
+        return
+
+    try:
+        host_count = int(input_hosts)
+    except ValueError:
+        messagebox.showerror("Hiba", "A host számnak számnak kell lennie!")
+        return
+
+    try:
+        subnets = split_subnet_by_hosts(input_net, host_count)
+    except Exception as e:
+        messagebox.showerror("Hiba", str(e))
+        return
+
+    output.delete("1.0", tk.END)
+    for i, s in enumerate(subnets, 1):
+        hosts = list(s.hosts())
+        first = hosts[0] if hosts else "N/A"
+        last = hosts[-1] if hosts else "N/A"
+
+        output.insert(tk.END,
+            f"{i}. alhálózat: {s} (/{s.prefixlen})\n"
+            f"  Maszk:        {s.netmask}\n"
+            f"  Network:      {s.network_address}\n"
+            f"  Broadcast:    {s.broadcast_address}\n"
+            f"  Host tartomány: {first} - {last}\n\n"
+        )
+
+
+def reset():
+    entry_network.delete(0, tk.END)
+    entry_hosts.delete(0, tk.END)
+    output.delete("1.0", tk.END)
+
+
+# -------------------- GUI --------------------
+
+root = tk.Tk()
+root.title("Alhálózat Felosztó (Host alapú)")
+root.geometry("630x600")
+root.resizable(False, False)
+
+label_network = tk.Label(root, text="Hálózat (pl. 192.168.0.0/16):", font=("Arial", 12))
+label_network.pack(pady=5)
+entry_network = tk.Entry(root, font=("Arial", 12), width=40)
+entry_network.pack()
+
+label_hosts = tk.Label(root, text="Hosztok száma alhálózatonként:", font=("Arial", 12))
+label_hosts.pack(pady=5)
+entry_hosts = tk.Entry(root, font=("Arial", 12), width=20)
+entry_hosts.pack()
+
+button_frame = tk.Frame(root)
+button_frame.pack(pady=15)
+
+btn_calc = tk.Button(button_frame, text="Felbontás", font=("Arial", 12, "bold"),
+                     command=show_subnets, width=12)
+btn_calc.grid(row=0, column=0, padx=10)
+
+btn_reset = tk.Button(button_frame, text="Reset", font=("Arial", 12),
+                      command=reset, width=12, fg="red")
+btn_reset.grid(row=0, column=1, padx=10)
+
+output = scrolledtext.ScrolledText(root, width=72, height=25, font=("Consolas", 10))
+output.pack(pady=10)
+
+root.mainloop()
